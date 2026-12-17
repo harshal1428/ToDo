@@ -220,8 +220,38 @@ export function getMonthlyHabitCompletionRate(today: string = getToday()): Habit
   );
 }
 
-/**
- * Current streak for a single habit: consecutive days ending at today
+/** Best streak across all habits: longest run where all habits were completed. */
+export function getBestHabitStreak(): number {
+  const habits = getAllHabits();
+  if (habits.length === 0) {
+    return 0;
+  }
+
+  const habitIds = new Set(habits.map(h => h.id));
+  const rows = queryAll<{ date: string; count: number }>(
+    `SELECT date, COUNT(*) AS count FROM habit_logs GROUP BY date`,
+  );
+  const fullDays = rows
+    .filter(row => Number(row.count) === habitIds.size)
+    .map(row => row.date)
+    .filter(date => {
+      const ids = getHabitIdsCompletedOnDate(date);
+      return ids.length === habitIds.size && ids.every(id => habitIds.has(id));
+    })
+    .sort();
+
+  let best = 0;
+  let current = 0;
+  let previous: string | null = null;
+  for (const date of fullDays) {
+    current = previous && addDays(previous, 1) === date ? current + 1 : 1;
+    best = Math.max(best, current);
+    previous = date;
+  }
+  return best;
+}
+
+/** Current streak for a single habit: consecutive days ending at today
  * (or yesterday if today isn't logged yet) where the habit was completed.
  */
 export function getHabitStreak(habitId: string, today: string = getToday()): number {

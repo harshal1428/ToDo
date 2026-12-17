@@ -3,6 +3,7 @@ import {
   archiveHabit,
   createHabit,
   getActiveHabits,
+  getBestHabitStreak,
   getHabitCompletionRateForRange,
   getOverallHabitStreak,
   setHabitCompletion,
@@ -147,6 +148,14 @@ function createFakeDb() {
           if (habitIds.includes(log.habit_id)) {
             map.set(log.date, (map.get(log.date) ?? 0) + 1);
           }
+        }
+        return Array.from(map.entries()).map(([date, count]) => ({ date, count } as any));
+      }
+
+      if (s.includes('group by date') && !s.includes('in (')) {
+        const map = new Map<string, number>();
+        for (const log of state.habit_logs) {
+          map.set(log.date, (map.get(log.date) ?? 0) + 1);
         }
         return Array.from(map.entries()).map(([date, count]) => ({ date, count } as any));
       }
@@ -462,5 +471,21 @@ describe('habit repository logic', () => {
     // Make 2026-03-04 complete too
     setHabitCompletion(h2.id, '2026-03-04', true);
     expect(getOverallHabitStreak('2026-03-05')).toBe(4); // 02,03,04,05
+  });
+
+  test('best habit streak handles gaps', () => {
+    const h1 = createHabit('Streak habit');
+    const h2 = createHabit('Second habit');
+    for (const date of ['2026-04-01', '2026-04-02', '2026-04-03']) {
+      setHabitCompletion(h1.id, date, true);
+      setHabitCompletion(h2.id, date, true);
+    }
+    // Gap on 2026-04-04, then two more full days.
+    for (const date of ['2026-04-05', '2026-04-06']) {
+      setHabitCompletion(h1.id, date, true);
+      setHabitCompletion(h2.id, date, true);
+    }
+
+    expect(getBestHabitStreak()).toBe(3);
   });
 });

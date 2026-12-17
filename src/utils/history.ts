@@ -17,7 +17,8 @@ export interface HistoryFilters {
 export interface HistoryGroup {
   key: string;
   title: string;
-  items: Task[];
+  /** SectionList requires `data`, not `items`, for each section. */
+  data: Task[];
 }
 
 export type HeatmapStatus = 'full' | 'partial' | 'missed' | 'none';
@@ -116,11 +117,11 @@ export function groupHistoryTasks(tasks: Task[]): HistoryGroup[] {
     const title = historyGroupTitle(task);
     let group = byKey.get(title);
     if (!group) {
-      group = { key: title, title, items: [] };
+      group = { key: title, title, data: [] };
       byKey.set(title, group);
       groups.push(group);
     }
-    group.items.push(task);
+    group.data.push(task);
   }
 
   return groups;

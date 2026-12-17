@@ -70,6 +70,10 @@ describe('history utilities', () => {
       'February 2026',
       '2025',
     ]);
+
+    // Regression: SectionList calls `section.data.length`; `items` would crash.
+    expect(groups.every(group => Array.isArray(group.data))).toBe(true);
+    expect(groups[0]?.data.map(t => t.id)).toEqual(['w1']);
   });
 
   test('heatmap classifies full, partial, missed, future and no-habit days', () => {
