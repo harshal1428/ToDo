@@ -182,6 +182,15 @@ export function deleteTask(id: string): void {
   executeSync('DELETE FROM tasks WHERE id = ?', [id]);
 }
 
+/** Restores a previously deleted task (used by undo). */
+export function restoreTask(task: Task): void {
+  executeSync(
+    `INSERT OR REPLACE INTO tasks (id, title, type, start_date, end_date, done_at, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    [task.id, task.title, task.type, task.startDate, task.endDate, task.doneAt, task.createdAt],
+  );
+}
+
 export interface TaskCompletionSummary {
   total: number;
   done: number;
