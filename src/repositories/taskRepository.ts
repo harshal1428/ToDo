@@ -89,6 +89,72 @@ export function getHistoryTasks(today: string = getToday()): Task[] {
   return rows.map(mapTask);
 }
 
+export interface HistoryQueryInput {
+  today?: string;
+  type?: TaskPeriod | 'all';
+  status?: 'all' | 'done' | 'missed';
+  search?: string;
+  limit?: number;
+  offset?: number;
+}
+
+function buildHistoryWhere(input: HistoryQueryInput): { where: string; params: any[] } {
+  const today = input.today ?? getToday();
+  const clauses = ['end_date < ?'];
+  const params: any[] = [today];
+
+  if (input.type && input.type !== 'all') {
+    clauses.push('type = ?');
+    params.push(input.type);
+  }
+  if (input.status === 'done') {
+    clauses.push('done_at IS NOT NULL');
+  } else if (input.status === 'missed') {
+    clauses.push('done_at IS NULL');
+  }
+  const search = input.search?.trim();
+  if (search) {
+    clauses.push('LOWER(title) LIKE ?');
+    params.push(`%${search.toLowerCase()}%`);
+  }
+
+  return { where: clauses.join(' AND '), params };
+}
+
+/** History list with optional filters. Never includes active tasks. */
+export function queryHistoryTasks(input: HistoryQueryInput = {}): Task[] {
+  const { where, params } = buildHistoryWhere(input);
+  const limit = Math.max(1, Math.min(200, input.limit ?? 30));
+  const offset = Math.max(0, input.offset ?? 0);
+  const rows = queryAll<TaskRow>(
+    `SELECT id, title, type, start_date, end_date, done_at, created_at
+     FROM tasks
+     WHERE ${where}
+     ORDER BY end_date DESC,
+       CASE type
+         WHEN 'daily' THEN 1
+         WHEN 'weekly' THEN 2
+         WHEN 'monthly' THEN 3
+         WHEN 'yearly' THEN 4
+         ELSE 5
+       END,
+       done_at IS NULL,
+       created_at DESC
+     LIMIT ? OFFSET ?`,
+    [...params, limit, offset],
+  );
+  return rows.map(mapTask);
+}
+
+export function countHistoryTasks(input: HistoryQueryInput = {}): number {
+  const { where, params } = buildHistoryWhere(input);
+  const row = queryOne<{ total: number }>(
+    `SELECT COUNT(*) AS total FROM tasks WHERE ${where}`,
+    params,
+  );
+  return Number(row?.total ?? 0);
+}
+
 export function getTaskById(id: string): Task | undefined {
   const row = queryOne<TaskRow>(
     `SELECT id, title, type, start_date, end_date, done_at, created_at

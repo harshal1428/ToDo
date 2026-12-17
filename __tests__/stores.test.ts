@@ -1,6 +1,8 @@
 import { act } from 'react-test-renderer';
 import { useTaskStore } from '../src/store/useTaskStore';
 import { useHabitStore } from '../src/store/useHabitStore';
+import { useHistoryStore } from '../src/store/useHistoryStore';
+import { getToday } from '../src/utils/date';
 
 jest.mock('../src/repositories/taskRepository', () => {
   let tasks: any[] = [];
@@ -8,12 +10,13 @@ jest.mock('../src/repositories/taskRepository', () => {
     getActiveTasksByType: (type: string, today: string) =>
       tasks.filter(t => t.type === type && t.startDate <= today && t.endDate >= today),
     createTask: ({ title, type, today }: any) => {
+      const effectiveToday = today ?? new Date().toISOString().slice(0, 10);
       const task = {
         id: `task-${tasks.length + 1}`,
         title,
         type,
-        startDate: today,
-        endDate: today,
+        startDate: effectiveToday,
+        endDate: effectiveToday,
         doneAt: null,
         createdAt: '2026-03-05T00:00:00.000Z',
       };
@@ -40,6 +43,28 @@ jest.mock('../src/repositories/taskRepository', () => {
     },
     restoreTask: (task: any) => {
       tasks.push({ ...task });
+    },
+    queryHistoryTasks: ({ today, type, status, search, limit = 30, offset = 0 }: any = {}) => {
+      let rows = tasks.filter(t => t.endDate < (today ?? '2099-12-31'));
+      if (type && type !== 'all') rows = rows.filter(t => t.type === type);
+      if (status === 'done') rows = rows.filter(t => t.doneAt !== null);
+      if (status === 'missed') rows = rows.filter(t => t.doneAt === null);
+      if (search) {
+        const needle = String(search).toLowerCase();
+        rows = rows.filter(t => t.title.toLowerCase().includes(needle));
+      }
+      return rows.slice(offset, offset + limit);
+    },
+    countHistoryTasks: ({ today, type, status, search }: any = {}) => {
+      let rows = tasks.filter(t => t.endDate < (today ?? '2099-12-31'));
+      if (type && type !== 'all') rows = rows.filter(t => t.type === type);
+      if (status === 'done') rows = rows.filter(t => t.doneAt !== null);
+      if (status === 'missed') rows = rows.filter(t => t.doneAt === null);
+      if (search) {
+        const needle = String(search).toLowerCase();
+        rows = rows.filter(t => t.title.toLowerCase().includes(needle));
+      }
+      return rows.length;
     },
     __reset: () => {
       tasks = [];
@@ -88,6 +113,10 @@ jest.mock('../src/repositories/habitRepository', () => {
       logs.push({ habitId, date });
       return true;
     },
+    getHabitLogsForRange: (startDate: string, endDate: string) =>
+      logs.filter(l => l.date >= startDate && l.date <= endDate),
+    getHabitIdsCompletedOnDate: (date: string) =>
+      logs.filter(l => l.date === date).map(l => l.habitId),
     __reset: () => {
       habits = [];
       logs = [];
@@ -162,6 +191,75 @@ describe('useTaskStore', () => {
     expect(state.initialized).toBe(true);
     expect(state.tasksByPeriod.daily.map((t: any) => t.title)).toContain('Daily');
     expect(state.tasksByPeriod.weekly.map((t: any) => t.title)).toContain('Weekly');
+  });
+});
+
+describe('useHistoryStore', () => {
+  beforeEach(() => {
+    taskRepo.__reset();
+    habitRepo.__reset();
+    useHistoryStore.setState({
+      tasks: [],
+      visibleTasks: [],
+      total: 0,
+      page: 0,
+      filters: { type: 'all', status: 'all', search: '' },
+      heatmap: [],
+      selectedDay: null,
+      loading: false,
+      initialized: false,
+      error: null,
+    });
+  });
+
+  test('refreshes history with filters, pagination and heatmap', () => {
+    const allTasks = taskRepo.__getTasks();
+    allTasks.push(
+      {
+        id: 'old1', title: 'Old daily', type: 'daily', startDate: '2026-03-04', endDate: '2026-03-04',
+        doneAt: '2026-03-04T10:00:00.000Z', createdAt: '2026-03-04T09:00:00.000Z',
+      },
+      {
+        id: 'old2', title: 'Old weekly', type: 'weekly', startDate: '2026-03-02', endDate: '2026-03-08',
+        doneAt: null, createdAt: '2026-03-03T09:00:00.000Z',
+      },
+    );
+
+    act(() => {
+      useHistoryStore.getState().refreshHistory('2026-03-11');
+    });
+    let state = useHistoryStore.getState();
+    expect(state.total).toBe(2);
+    expect(state.visibleTasks).toHaveLength(2);
+    expect(state.heatmap).toHaveLength(84); // 12 weeks
+
+    act(() => {
+      useHistoryStore.getState().setFilters({ status: 'done' });
+    });
+    state = useHistoryStore.getState();
+    expect(state.total).toBe(1);
+    expect(state.visibleTasks[0].title).toBe('Old daily');
+
+    act(() => {
+      useHistoryStore.getState().setFilters({ status: 'all', search: 'week' });
+    });
+    state = useHistoryStore.getState();
+    expect(state.visibleTasks.map((t: any) => t.title)).toEqual(['Old weekly']);
+  });
+
+  test('copyToToday creates a fresh active task of the same type', () => {
+    const oldTask = {
+      id: 'old', title: 'Old task', type: 'daily' as const, startDate: '2026-03-04', endDate: '2026-03-04',
+      doneAt: null, createdAt: '2026-03-04T09:00:00.000Z',
+    };
+    act(() => {
+      useTaskStore.setState({ tasksByPeriod: { daily: [], weekly: [], monthly: [], yearly: [] }, initialized: false });
+      useTaskStore.getState().addTask('Before', 'daily', '2026-03-11');
+      useHistoryStore.setState({ filters: { type: 'all', status: 'all', search: '' } });
+      useHistoryStore.getState().copyToToday(oldTask);
+    });
+
+    expect(taskRepo.__getTasks().some((t: any) => t.title === 'Old task' && t.endDate === getToday())).toBe(true);
   });
 });
 

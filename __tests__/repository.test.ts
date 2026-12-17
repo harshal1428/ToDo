@@ -1,4 +1,4 @@
-import { createTask, getActiveTasks, getHistoryTasks, toggleTaskDone, getTaskCompletionSummaryForRange } from '../src/repositories/taskRepository';
+import { createTask, getActiveTasks, getHistoryTasks, toggleTaskDone, getTaskCompletionSummaryForRange, queryHistoryTasks, countHistoryTasks } from '../src/repositories/taskRepository';
 import {
   archiveHabit,
   createHabit,
@@ -32,6 +32,25 @@ function createFakeDb() {
     const s = normalize(sql);
 
     if (s.startsWith('select') && s.includes('from tasks')) {
+      // history count query
+      if (s.includes('count(*) as total') && s.includes('where end_date < ?')) {
+        const today = params[0];
+        let rows = state.tasks.filter(t => t.end_date < today);
+        if (s.includes('type = ?')) {
+          rows = rows.filter(t => t.type === params[1]);
+        }
+        if (s.includes('done_at is not null')) {
+          rows = rows.filter(t => t.done_at != null);
+        } else if (s.includes('done_at is null')) {
+          rows = rows.filter(t => t.done_at == null);
+        }
+        if (s.includes('lower(title) like ?')) {
+          const needle = String(params[params.length - 1] ?? '').toLowerCase().replace(/%/g, '');
+          rows = rows.filter(t => String(t.title).toLowerCase().includes(needle));
+        }
+        return [{ total: rows.length } as any];
+      }
+
       // summary query
       if (s.includes('count(*) as total') && s.includes('sum(case when done_at is not null')) {
         const [type, startDate, endDate] = params;
@@ -58,10 +77,32 @@ function createFakeDb() {
 
       // history tasks
       if (s.includes('where end_date < ?')) {
-        const [today] = params;
-        return state.tasks
-          .filter(t => t.end_date < today)
-          .sort((a, b) => String(b.end_date).localeCompare(String(a.end_date)) || String(b.created_at).localeCompare(String(a.created_at))) as T[];
+        const today = params[0];
+        let rows = state.tasks.filter(t => t.end_date < today);
+        const wherePart = s.includes('order by') ? s.split('order by')[0] : s;
+
+        if (wherePart.includes('type = ?')) {
+          const type = params[1];
+          rows = rows.filter(t => t.type === type);
+        }
+        if (wherePart.includes('done_at is not null')) {
+          rows = rows.filter(t => t.done_at != null);
+        } else if (wherePart.includes('done_at is null')) {
+          rows = rows.filter(t => t.done_at == null);
+        }
+        if (wherePart.includes('lower(title) like ?')) {
+          const needle = String(params[params.length - 3] ?? '').toLowerCase().replace(/%/g, '');
+          rows = rows.filter(t => String(t.title).toLowerCase().includes(needle));
+        }
+
+        rows.sort((a, b) => String(b.end_date).localeCompare(String(a.end_date)) || String(b.created_at).localeCompare(String(a.created_at)));
+
+        if (s.includes('limit ? offset ?')) {
+          const limit = Number(params[params.length - 2]);
+          const offset = Number(params[params.length - 1]);
+          return rows.slice(offset, offset + limit) as T[];
+        }
+        return rows as T[];
       }
 
       // active tasks (all)
@@ -287,6 +328,37 @@ describe('task repository logic', () => {
     const history = getHistoryTasks('2026-03-05');
     const historyTitles = history.map(t => t.title).sort();
     expect(historyTitles).toEqual(['Last month', 'Old daily']);
+  });
+
+  test('history boundary: end_date equal to today stays out, yesterday is included', () => {
+    createTask({ title: 'Boundary today', type: 'daily', today: '2026-03-05' });
+    createTask({ title: 'Yesterday', type: 'daily', today: '2026-03-04' });
+
+    const history = getHistoryTasks('2026-03-05').map(t => t.title);
+    expect(history).toContain('Yesterday');
+    expect(history).not.toContain('Boundary today');
+  });
+
+  test('history query supports type/status/search filters and count', () => {
+    createTask({ title: 'Old daily', type: 'daily', today: '2026-03-04' });
+    createTask({ title: 'Old weekly', type: 'weekly', today: '2026-02-25' });
+    const oldWeekly = mockFake.state.tasks.find(t => t.title === 'Old weekly');
+    if (oldWeekly) oldWeekly.done_at = '2026-02-28T10:00:00.000Z';
+
+    expect(queryHistoryTasks({ today: '2026-03-05' }).map(t => t.title)).toEqual([
+      'Old daily',
+      'Old weekly',
+    ]);
+    expect(queryHistoryTasks({ today: '2026-03-05', type: 'daily' }).map(t => t.title)).toEqual([
+      'Old daily',
+    ]);
+    expect(queryHistoryTasks({ today: '2026-03-05', status: 'done' }).map(t => t.title)).toEqual([
+      'Old weekly',
+    ]);
+    expect(queryHistoryTasks({ today: '2026-03-05', search: 'week' }).map(t => t.title)).toEqual([
+      'Old weekly',
+    ]);
+    expect(countHistoryTasks({ today: '2026-03-05' })).toBe(2);
   });
 
   test('toggling done marks and unmarks a task', () => {
