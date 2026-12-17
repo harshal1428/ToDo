@@ -80,3 +80,17 @@ jest.mock('react-native-vector-icons/Ionicons', () => {
   const MockIcon = props => React.createElement(Text, null, props.name ?? '');
   return { __esModule: true, default: MockIcon };
 });
+
+jest.mock('@dr.pogodin/react-native-fs', () => ({
+  CachesDirectoryPath: '/tmp',
+  DocumentDirectoryPath: '/tmp',
+  TemporaryDirectoryPath: '/tmp',
+  pickFile: jest.fn(async () => []),
+  readFile: jest.fn(async () => ''),
+  writeFile: jest.fn(async () => undefined),
+}));
+
+jest.mock('react-native-share', () => ({
+  __esModule: true,
+  default: { open: jest.fn(async () => ({ success: true })) },
+}));

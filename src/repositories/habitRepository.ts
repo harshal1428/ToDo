@@ -1,5 +1,5 @@
 import { executeSync, queryAll, queryOne, runInTransaction } from '../db/database';
-import type { Habit, HabitRow, HabitLogRow } from '../types/domain';
+import type { Habit, HabitLog, HabitRow, HabitLogRow } from '../types/domain';
 import {
   addDays,
   compareDateStrings,
@@ -116,6 +116,15 @@ export function toggleHabitCompletion(habitId: string, date: string): boolean {
   const completed = isHabitCompletedOnDate(habitId, date);
   setHabitCompletion(habitId, date, !completed);
   return !completed;
+}
+
+export function getAllHabitLogs(): HabitLog[] {
+  const rows = queryAll<HabitLogRow>(
+    `SELECT habit_id, date
+     FROM habit_logs
+     ORDER BY date ASC, habit_id ASC`,
+  );
+  return rows.map(row => ({ habitId: row.habit_id, date: row.date }));
 }
 
 export function getHabitCompletionMap(

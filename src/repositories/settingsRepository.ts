@@ -1,10 +1,14 @@
 import { executeSync, queryAll, queryOne } from '../db/database';
-import { DEFAULT_GOAL_THRESHOLD } from '../store/useSettingsStore';
 import type { ThemeMode } from '../theme';
 import type { SettingsKey } from '../types/domain';
+import {
+  GOAL_THRESHOLD_SETTING_KEY,
+  THEME_SETTING_KEY,
+  normalizeGoalThreshold,
+  normalizeThemeMode,
+} from '../utils/settings';
 
-const THEME_KEY: SettingsKey = 'theme_mode';
-const GOAL_THRESHOLD_KEY: SettingsKey = 'goal_threshold';
+export { GOAL_THRESHOLD_SETTING_KEY, THEME_SETTING_KEY };
 
 function getSetting(key: SettingsKey): string | undefined {
   const row = queryOne<{ value: string }>(
@@ -23,29 +27,22 @@ function setSetting(key: SettingsKey, value: string): void {
 }
 
 export function getThemeModeSetting(): ThemeMode {
-  const value = getSetting(THEME_KEY);
-  if (value === 'light' || value === 'dark' || value === 'system') {
-    return value;
-  }
-  return 'system';
+  return normalizeThemeMode(getSetting(THEME_SETTING_KEY));
 }
 
 export function setThemeModeSetting(mode: ThemeMode): void {
-  setSetting(THEME_KEY, mode);
+  setSetting(THEME_SETTING_KEY, normalizeThemeMode(mode));
 }
 
 export function getGoalThresholdSetting(): number {
-  const raw = getSetting(GOAL_THRESHOLD_KEY);
-  const parsed = raw == null ? NaN : Number(raw);
-  if (!Number.isFinite(parsed)) {
-    return DEFAULT_GOAL_THRESHOLD;
-  }
-  return Math.min(100, Math.max(0, Math.round(parsed)));
+  return normalizeGoalThreshold(getSetting(GOAL_THRESHOLD_SETTING_KEY));
 }
 
 export function setGoalThresholdSetting(threshold: number): void {
-  const normalized = Math.min(100, Math.max(0, Math.round(threshold)));
-  setSetting(GOAL_THRESHOLD_KEY, String(normalized));
+  setSetting(
+    GOAL_THRESHOLD_SETTING_KEY,
+    String(normalizeGoalThreshold(threshold)),
+  );
 }
 
 export function getAllSettings(): Record<string, string> {

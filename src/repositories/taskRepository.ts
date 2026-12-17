@@ -35,6 +35,15 @@ export interface UpdateTaskInput {
   today?: string;
 }
 
+export function getAllTasks(): Task[] {
+  const rows = queryAll<TaskRow>(
+    `SELECT id, title, type, start_date, end_date, done_at, created_at
+     FROM tasks
+     ORDER BY created_at ASC, id ASC`,
+  );
+  return rows.map(mapTask);
+}
+
 export function getActiveTasks(today: string = getToday()): Task[] {
   const rows = queryAll<TaskRow>(
     `SELECT id, title, type, start_date, end_date, done_at, created_at
