@@ -59,6 +59,21 @@ jest.mock('@op-engineering/op-sqlite', () => {
   };
 });
 
+jest.mock('react-native-svg', () => {
+  const React = require('react');
+  const { View } = require('react-native');
+  const Mock = props => React.createElement(View, props, props.children);
+  return {
+    __esModule: true,
+    default: Mock,
+    Svg: Mock,
+    Circle: Mock,
+    G: Mock,
+    Path: Mock,
+    Rect: Mock,
+  };
+});
+
 jest.mock('react-native-vector-icons/Ionicons', () => {
   const React = require('react');
   const { Text } = require('react-native');

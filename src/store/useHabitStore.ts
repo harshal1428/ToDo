@@ -5,6 +5,7 @@ import {
   createHabit as repoCreateHabit,
   getActiveHabits,
   getHabitCompletionMap,
+  getOverallHabitStreak,
   renameHabit as repoRenameHabit,
   restoreHabit,
   toggleHabitCompletion,
@@ -16,6 +17,7 @@ interface HabitStoreState {
   /** Completion status for the current "today" date, keyed by habit id. */
   completions: Record<string, boolean>;
   today: string;
+  streak: number;
   loading: boolean;
   initialized: boolean;
   error: string | null;
@@ -33,6 +35,7 @@ export const useHabitStore = create<HabitStoreState>()((set, get) => ({
   habits: [],
   completions: {},
   today: getToday(),
+  streak: 0,
   loading: false,
   initialized: false,
   error: null,
@@ -43,7 +46,8 @@ export const useHabitStore = create<HabitStoreState>()((set, get) => ({
     try {
       const habits = getActiveHabits();
       const completions = getHabitCompletionMap(today);
-      set({ habits, completions, today, loading: false, initialized: true });
+      const streak = getOverallHabitStreak(today);
+      set({ habits, completions, today, streak, loading: false, initialized: true });
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Failed to load habits';
       set({ loading: false, error: message, initialized: true, today });
@@ -115,5 +119,12 @@ export const useHabitStore = create<HabitStoreState>()((set, get) => ({
         [habitId]: completed,
       },
     }));
+    // Refresh streak after toggles.
+    try {
+      const streak = getOverallHabitStreak(today);
+      set({ streak });
+    } catch {
+      // Keep previous streak value.
+    }
   },
 }));
