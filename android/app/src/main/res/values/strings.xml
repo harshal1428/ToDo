@@ -1,3 +1,7 @@
 <resources>
     <string name="app_name">ToDo</string>
+    <string name="widget_title">ToDo</string>
+    <string name="widget_description">Today’s tasks and habits</string>
+    <string name="widget_loading">Loading…</string>
+    <string name="widget_check_item">Toggle item</string>
 </resources>

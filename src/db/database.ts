@@ -1,8 +1,10 @@
 import { open, type DB, type QueryResult, type Scalar } from '@op-engineering/op-sqlite';
+import { refreshWidget } from '../native/widgetRefresh';
 
 const DB_NAME = 'todo.db';
 
 let db: DB | null = null;
+let suppressWidgetRefresh = 0;
 
 export interface SqlRow {
   [key: string]: Scalar;
@@ -111,9 +113,24 @@ function normalizeResult(result: QueryResult): QueryResult {
   };
 }
 
+function isWriteStatement(query: string): boolean {
+  return /^\s*(insert|update|delete|replace)\b/i.test(query);
+}
+
+function requestWidgetRefresh(): void {
+  if (suppressWidgetRefresh === 0) {
+    refreshWidget();
+  }
+}
+
 export function executeSync(query: string, params: Scalar[] = []): QueryResult {
   const result = getDatabase().executeSync(query, params);
-  return normalizeResult(result);
+  const normalized = normalizeResult(result);
+
+  if (isWriteStatement(query)) {
+    requestWidgetRefresh();
+  }
+  return normalized;
 }
 
 export async function executeAsync(
@@ -137,8 +154,9 @@ export function executeBatch(commands: Array<[string, Scalar[]?]>): void {
   // Use sync execution inside an explicit transaction for deterministic startup
   // migrations and simple local writes.
   const database = getDatabase();
-  database.executeSync('BEGIN TRANSACTION;');
+  suppressWidgetRefresh += 1;
   try {
+    database.executeSync('BEGIN TRANSACTION;');
     for (const [query, params] of commands) {
       if (params && params.length > 0) {
         database.executeSync(query, params);
@@ -154,13 +172,17 @@ export function executeBatch(commands: Array<[string, Scalar[]?]>): void {
       // Keep original error; rollback failure would mask it.
     }
     throw error;
+  } finally {
+    suppressWidgetRefresh -= 1;
   }
+  requestWidgetRefresh();
 }
 
 export function runInTransaction(work: () => void): void {
   const database = getDatabase();
-  database.executeSync('BEGIN TRANSACTION;');
+  suppressWidgetRefresh += 1;
   try {
+    database.executeSync('BEGIN TRANSACTION;');
     work();
     database.executeSync('COMMIT;');
   } catch (error) {
@@ -170,7 +192,10 @@ export function runInTransaction(work: () => void): void {
       // Keep original error.
     }
     throw error;
+  } finally {
+    suppressWidgetRefresh -= 1;
   }
+  requestWidgetRefresh();
 }
 
 function getUserVersion(database: DB): number {

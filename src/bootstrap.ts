@@ -1,4 +1,5 @@
 import { initDatabase } from './db/database';
+import { refreshWidget } from './native/widgetRefresh';
 import {
   getGoalThresholdSetting,
   getThemeModeSetting,
@@ -19,6 +20,9 @@ export function bootstrapApp(): void {
   useSettingsStore.getState().hydrate({ themeMode, goalThreshold });
 
   bootstrapped = true;
+
+  // Covers the case where a widget was added before the app was ever opened.
+  refreshWidget();
 }
 
 export function isBootstrapped(): boolean {
